@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Triple Jump Adventure</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <style>
+        /* Font for a game feel */
+        @import url('https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Inter:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            min-height: 100vh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #0c1a1f; /* Dark background for overall theme */
+            touch-action: manipulation;
+        }
+        .game-wrapper {
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding-top: 10px; /* Space for HUD/Notif */
+        }
+        .game-container {
+            position: relative;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 95%; 
+            max-width: 900px;
+            /* Maintain aspect ratio and take maximum available height/width */
+            flex-grow: 1;
+            max-height: calc(100vh - 150px); /* Leave space for controls/HUD */
+        }
+        canvas {
+            border: 5px solid #14532d;
+            border-radius: 15px;
+            background-color: #0d210f; 
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: crisp-edges;
+            box-shadow: 0 0 30px rgba(20, 83, 45, 0.7);
+        }
+        .hud {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            max-width: 600px;
+            padding: 5px 15px;
+            background-color: rgba(0, 0, 0, 0.6);
+            border-radius: 10px;
+            z-index: 10;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.4);
+            color: white;
+            font-size: 1.2rem;
+            font-weight: bold;
+        }
+        .level-info {
+            font-family: 'Luckiest Guy', cursive;
+            color: #FFEB3B;
+            text-shadow: 2px 2px #E91E63;
+        }
+        
+        /* Mobile Controls Styling */
+        .mobile-controls {
+            position: relative; /* Changed from fixed to relative to be part of the flow */
+            width: 95%;
+            max-width: 900px;
+            z-index: 20;
+            display: grid;
+            grid-template-columns: 1fr 1fr 3fr; /* Left, Right, Jump */
+            gap: 10px;
+            align-items: center;
+            padding: 10px 0;
+        }
+        .control-btn {
+            color: white;
+            height: 60px;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+            touch-action: manipulation;
+            box-shadow: 0 4px 0 #1e40af;
+            transition: all 0.1s;
+            background-color: #3b82f6;
+            border: 2px solid #14532d;
+        }
+        .control-btn.jump {
+             background-color: #10b981;
+             box-shadow: 0 4px 0 #047857;
+             grid-column: 3 / 4;
+             height: 80px;
+             font-size: 30px;
+        }
+        .control-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 #1e40af;
+        }
+         .control-btn.jump:active {
+            box-shadow: 0 2px 0 #047857;
+        }
+
+        /* Modal Specific Styles */
+        .modal-card {
+            background-color: #1f2937;
+            padding: 2.5rem;
+            border-radius: 1rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            max-width: 450px;
+            width: 90%;
+            border: 5px solid #6366f1;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-wrapper">
+        <div class="game-container">
+            <!-- HUD (Stats) -->
+            <div class="hud">
+                <span id="levelInfo" class="level-info">L1 R1</span>
+                <div id="jumpsDisplay" class="hud-item text-blue-400">JUMPS 3</div>
+                <div id="healthDisplay" class="hud-item text-red-400">?? 3</div>
+                <div id="scoreDisplay" class="hud-item text-yellow-400">? 0</div>
+            </div>
+            
+            <!-- Game Canvas -->
+            <canvas id="gameCanvas"></canvas>
+        </div>
+
+        <!-- Mobile Controls -->
+        <div class="mobile-controls">
+            <button id="btnLeft" class="control-btn">&#9664;</button>
+            <button id="btnRight" class="control-btn">&#9654;</button>
+            <button id="btnUp" class="control-btn jump">JUMP</button>
+        </div>
+
+        <!-- Start/Modal System (Hidden by default) -->
+        <div id="mainMenu" class="fixed inset-0 bg-black bg-opacity-90 flex items-center justify-center z-50">
+             <div class="modal-card text-center">
+                <h1 class="text-5xl font-extrabold text-indigo-400 mb-6" style="font-family: 'Luckiest Guy', cursive;">Triple Jump Adventure</h1>
+                <button onclick="startGame()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-8 rounded-lg text-xl mb-4 transition duration-200">
+                    Start Game
+                </button>
+                <button onclick="showSettings('controls')" class="w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-3 px-8 rounded-lg text-lg mb-2 transition duration-200">
+                    Controls
+                </button>
+                <button onclick="installApp()" class="w-full bg-pink-600 hover:bg-pink-700 text-white font-bold py-3 px-8 rounded-lg text-lg transition duration-200">
+                    Install App / Download Code
+                </button>
+             </div>
+        </div>
+        
+        <!-- Game Over / Level Up Modal (Hidden by default) -->
+        <div id="gameModal" class="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 hidden">
+            <div class="modal-card text-center">
+                <h2 id="modalTitle" class="text-4xl font-extrabold text-white mb-4" style="font-family: 'Luckiest Guy', cursive;"></h2>
+                <p id="modalMessage" class="text-xl text-gray-300 mb-6"></p>
+                <button onclick="handleModalAction()" id="modalButton" class="bg-lime-500 hover:bg-lime-600 text-white font-bold py-3 px-8 rounded-full text-lg shadow-xl transition duration-200">
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+
+    <script>
+        // Start Tone.js when the document is ready (important for browser audio policies)
+        document.addEventListener('DOMContentLoaded', () => {
+            const startAudioContext = () => {
+                if (Tone.context.state !== 'running') {
+                    Tone.start();
+                    document.body.removeEventListener('click', startAudioContext);
+                    document.body.removeEventListener('touchstart', startAudioContext);
+                }
+            };
+            document.body.addEventListener('click', startAudioContext);
+            document.body.addEventListener('touchstart', startAudioContext);
+        });
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // --- Game Setup Variables ---
+        const TILE_SIZE = 50; 
+        const CHUNK_WIDTH_TILES = 20; 
+        const VIEWPORT_WIDTH_TILES = 16; 
+        const VIEWPORT_HEIGHT_TILES = 10; 
+
+        // Set fixed canvas size based on tiles for crisp rendering
+        canvas.width = VIEWPORT_WIDTH_TILES * TILE_SIZE; 
+        canvas.height = VIEWPORT_HEIGHT_TILES * TILE_SIZE; 
+
+        // HUD Elements
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const healthDisplay = document.getElementById('healthDisplay');
+        const jumpsDisplay = document.getElementById('jumpsDisplay');
+        const levelInfoDisplay = document.getElementById('levelInfo');
+        const mainMenu = document.getElementById('mainMenu');
+        const gameModal = document.getElementById('gameModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalMessage = document.getElementById('modalMessage');
+        const modalButton = document.getElementById('modalButton');
+        
+        // --- Game Constants ---
+        const INITIAL_HEALTH = 3;
+        const MAX_JUMPS = 3; // Triple Jump Feature
+        const PLAYER_BOUNCE_FACTOR = 0.3; 
+        
+        // Global Game State
+        let gameActive = false;
+        let score = 0;
+        let health = INITIAL_HEALTH;
+        let keys = {};
+        let cameraX = 0;
+        let isInvincible = false;
+        let currentLevel = 1;
+        let currentRound = 1;
+        let currentChunkIndex = 0;
+        const CHUNKS_PER_ROUND = 10; 
+        
+        // --- Dynamic Level Constants (Will be updated in setupLevel) ---
+        let GRAVITY = 1.2;
+        let JUMP_POWER = -22; 
+        let MOVE_SPEED = 7; 
+        let CHUNK_COMPLEXITY = 0.1; 
+        let LAND_THEME = {};
+
+        const LEVEL_CONFIGS = {
+            1: { // Green Land (Jungle) - Base difficulty
+                name: "Green Land", color: '#14532d', bg: '#0d210f', 
+                gravity: 1.2, jump: -22, speed: 7, friction: 0.2,
+                platformColor: '#4c3525', mossColor: '#388e3c',
+                description: 'Jungle: Standard gravity and friction.',
+                platformDraw: drawJunglePlatform
+            },
+            2: { // Ice Land - Slippery movement
+                name: "Ice Land", color: '#4FC3F7', bg: '#1A237E', 
+                gravity: 1.2, jump: -22, speed: 7, friction: 0.05, // Low friction for sliding
+                platformColor: '#B3E5FC', mossColor: '#E0F7FA',
+                description: 'Ice: Extremely slippery, difficult movement.',
+                platformDraw: drawIcePlatform
+            },
+            3: { // Hot Land (Volcano) - High gravity
+                name: "Hot Land", color: '#D84315', bg: '#420000', 
+                gravity: 1.8, jump: -28, speed: 6, friction: 0.25, // High gravity, requires higher jump power
+                platformColor: '#3E2723', mossColor: '#FF7043',
+                description: 'Hot: High gravity, needs higher jump power.',
+                platformDraw: drawHotPlatform
+            },
+            4: { // Space Land - Low gravity
+                name: "Space Land", color: '#4527A0', bg: '#05030f', 
+                gravity: 0.5, jump: -15, speed: 10, friction: 0.1, // Low gravity, slower fall, faster side speed needed
+                platformColor: '#9575CD', mossColor: '#D1C4E9',
+                description: 'Space: Low gravity, slower movement.',
+                platformDraw: drawSpacePlatform
+            }
+        };
+
+        // Utility function
+        const clamp = (num, min, max) => Math.min(Math.max(num, min), max);
+
+        // --- Game World Arrays ---
+        let platforms = []; 
+        let collectibles = [];
+        let enemies = []; 
+        let slimMonsters = [];
+        let poisonPlants = [];
+        
+        // --- Player Object (The Bouncing Ball) ---
+        const player = {
+            x: TILE_SIZE * 2,
+            y: TILE_SIZE * 8 - TILE_SIZE / 2,
+            radius: TILE_SIZE / 2 - 5,
+            vx: 0, 
+            vy: 0, 
+            isGrounded: false,
+            jumpsLeft: MAX_JUMPS, // Triple Jump State
+            color: 'red',
+            rotation: 0, 
+            friction: 0.2 
+        };
+
+        // Helper to check for platform at a specific tile position (used for enemies to patrol)
+        const findPlatformBelow = (x, y) => {
+             // Check slightly ahead of the enemy's current x to see if a platform exists
+             return platforms.find(p => 
+                x > p.x && x < p.x + p.width &&
+                y > p.y && y < p.y + p.height
+            );
+        };
+
+
+        // --- Enemy Classes (Visually adapted to theme in draw method) ---
+
+        class SpikyBall {
+             constructor(x, y, vx, color = '#F44336', radius = TILE_SIZE / 2 - 5) {
+                this.x = x;
+                this.y = y;
+                this.vx = vx;
+                this.vy = 0;
+                this.color = color;
+                this.radius = radius;
+                this.active = true;
+                this.isGrounded = false;
+                this.patrolPlatform = null; // The platform this enemy is patrolling
+            }
+
+            update() {
+                if (!this.active) return;
+                
+                // 1. Gravity
+                this.vy += GRAVITY;
+                
+                // 2. Patrolling Logic (Bot behavior: Don't fall off the edge)
+                const checkX = this.x + this.vx;
+                const checkY = this.y + this.radius + 1; // Check just below the ball
+                
+                let patrolPlatformFound = findPlatformBelow(checkX, checkY);
+                
+                if (!patrolPlatformFound) {
+                    this.vx = -this.vx; // Reverse direction
+                }
+
+                // 3. Update Position
+                let nextX = this.x + this.vx;
+                let nextY = this.y + this.vy;
+                
+                // 4. Handle collision with general platforms
+                platforms.forEach(p => {
+                    // Vertical collision
+                    if (nextX + this.radius > p.x && nextX - this.radius < p.x + p.width) {
+                        if (nextY + this.radius > p.y && this.y + this.radius <= p.y) { // Landed
+                            this.isGrounded = true;
+                            this.vy = 0;
+                            nextY = p.y - this.radius;
+                        } else if (nextY - this.radius < p.y + p.height && this.y - this.radius >= p.y + p.height) { // Hit head
+                            this.vy = 0;
+                            nextY = p.y + p.height + this.radius;
+                        }
+                    }
+                    // Horizontal collision
+                    if (nextY + this.radius > p.y && nextY - this.radius < p.y + p.height) {
+                        if (nextX + this.radius > p.x && this.x + this.radius <= p.x) { // Hit left edge
+                            this.vx = -this.vx;
+                            nextX = p.x - this.radius;
+                        } else if (nextX - this.radius < p.x + p.width && this.x - this.radius >= p.x + p.width) { // Hit right edge
+                            this.vx = -this.vx;
+                            nextX = p.x + p.width + this.radius;
+                        }
+                    }
+                });
+
+                this.x = nextX;
+                this.y = nextY;
+                this.isGrounded = this.vy === 0 && nextY < canvas.height - this.radius; // Check if still grounded
+            }
+
+            draw() {
+                if (!this.active) return;
+                ctx.save();
+                ctx.translate(this.x - cameraX, this.y);
+                
+                let enemyColor = this.color;
+                let spikeColor = 'black';
+
+                // Theme coloring
+                if (LAND_THEME.name === 'Ice Land') { enemyColor = '#ADD8E6'; spikeColor = '#ffffff'; } 
+                else if (LAND_THEME.name === 'Hot Land') { enemyColor = '#FF4500'; spikeColor = '#FFD700'; } 
+                else if (LAND_THEME.name === 'Space Land') { enemyColor = '#8A2BE2'; spikeColor = '#E0B0FF'; }
+
+                // Draw main body
+                ctx.fillStyle = enemyColor;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Draw spikes based on theme
+                ctx.fillStyle = spikeColor;
+                const spikeCount = 8;
+                for (let i = 0; i < spikeCount; i++) {
+                    const angle = (i / spikeCount) * Math.PI * 2 + player.rotation;
+                    const spikeLength = 8;
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0); 
+                    ctx.lineTo(Math.cos(angle - 0.2) * this.radius, Math.sin(angle - 0.2) * this.radius);
+                    ctx.lineTo(Math.cos(angle) * (this.radius + spikeLength), Math.sin(angle) * (this.radius + spikeLength));
+                    ctx.lineTo(Math.cos(angle + 0.2) * this.radius, Math.sin(angle + 0.2) * this.radius);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        class SlimMonster {
+            constructor(x, y, vx, height = TILE_SIZE * 1.5, width = TILE_SIZE / 4) {
+                this.x = x;
+                this.y = y - height / 2;
+                this.vx = vx * 1.5;
+                this.height = height;
+                this.width = width;
+                this.active = true;
+            }
+
+            update() {
+                if (!this.active) return;
+                
+                // Patrolling Logic (Bot behavior: Don't fall off the edge)
+                const checkX = this.x + this.vx * 1.5; // Check further ahead
+                const checkY = this.y + this.height / 2 + 1; // Check just below the feet
+                
+                let patrolPlatformFound = findPlatformBelow(checkX, checkY);
+                
+                if (!patrolPlatformFound) {
+                    this.vx = -this.vx; // Reverse direction
+                }
+
+                this.x += this.vx;
+            }
+
+            draw() {
+                if (!this.active) return;
+                
+                ctx.save();
+                ctx.translate(this.x - cameraX, this.y);
+                
+                let bodyColor = '#1E90FF';
+                let eyeColor = 'white';
+
+                // Theme coloring
+                if (LAND_THEME.name === 'Ice Land') { bodyColor = '#00CED1'; eyeColor = 'black'; } 
+                else if (LAND_THEME.name === 'Hot Land') { bodyColor = '#8B0000'; eyeColor = '#FFFF00'; } 
+                else if (LAND_THEME.name === 'Space Land') { bodyColor = '#483D8B'; eyeColor = '#00FF00'; }
+
+                // Draw slim body (centered)
+                ctx.fillStyle = bodyColor;
+                ctx.fillRect(-this.width / 2, -this.height / 2, this.width, this.height);
+
+                // Draw eyes
+                ctx.fillStyle = eyeColor;
+                ctx.beginPath();
+                ctx.arc(-2, -this.height/4, 4, 0, Math.PI * 2);
+                ctx.arc(2, -this.height/4, 4, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.restore();
+            }
+        }
+
+        class PoisonPlant {
+            constructor(x, y, height = TILE_SIZE * 1.2, width = TILE_SIZE / 3) {
+                this.x = x;
+                this.y = y - height;
+                this.height = height;
+                this.width = width;
+                this.active = true;
+                this.damage = 1; 
+            }
+
+            draw() {
+                if (!this.active) return;
+                
+                ctx.save();
+                ctx.translate(this.x - cameraX, this.y);
+
+                let stemColor = LAND_THEME.platformColor;
+                let hazardColor = LAND_THEME.name === 'Hot Land' ? '#ff4d4d' : LAND_THEME.name === 'Ice Land' ? '#81D4FA' : '#4CAF50';
+                
+                // Draw Stem/Base
+                ctx.fillStyle = stemColor; 
+                ctx.fillRect(-this.width / 4, 0, this.width / 2, this.height);
+
+                // Draw Hazard Foliage/Spikes
+                ctx.fillStyle = hazardColor;
+                
+                // Base foliage
+                ctx.beginPath();
+                ctx.ellipse(0, 5, this.width * 1.5, this.width / 2, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Spikes on top 
+                for (let i = -1; i <= 1; i++) {
+                     ctx.beginPath();
+                     ctx.moveTo(i * this.width / 3, 0);
+                     ctx.lineTo(i * this.width / 3 - 5, -this.height/4);
+                     ctx.lineTo(i * this.width / 3 + 5, -this.height/4);
+                     ctx.fill();
+                }
+
+                ctx.restore();
+            }
+            
+            checkCollision(player) {
+                 if (!this.active) return false;
+                 // Simple AABB-like check around the hazard area
+                 const closestX = clamp(player.x, this.x - this.width/2, this.x + this.width/2);
+                 const closestY = clamp(player.y, this.y, this.y + this.height);
+                 const distX = player.x - closestX;
+                 const distY = player.y - closestY;
+                 return (distX * distX + distY * distY) < (player.radius * player.radius);
+            }
+        }
+        
+        // --- Platform Drawing Functions (Theme Specific) ---
+
+        function drawJunglePlatform(x, y, w, h) {
+            ctx.fillStyle = LAND_THEME.platformColor; // Brown
+            ctx.fillRect(x, y, w, h);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+            for (let i = 0; i < w; i += 10) { ctx.fillRect(x + i, y, 2, h); }
+            ctx.fillStyle = LAND_THEME.mossColor; // Green Moss
+            ctx.fillRect(x, y, w, 5);
+        }
+        
+        function drawIcePlatform(x, y, w, h) {
+             // Ice Blue base with hard edges
+            ctx.fillStyle = LAND_THEME.platformColor; // Light blue
+            ctx.fillRect(x, y, w, h);
+            // Glare/Shine (makes it look slippery)
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+            ctx.fillRect(x, y, w, 8);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+            ctx.fillRect(x, y + 8, w, 4);
+        }
+
+        function drawHotPlatform(x, y, w, h) {
+             // Dark Lava Rock
+            ctx.fillStyle = LAND_THEME.platformColor; // Deep Brown/Black
+            ctx.fillRect(x, y, w, h);
+            
+            // Glowing cracks
+            ctx.shadowColor = '#FF4500';
+            ctx.shadowBlur = 10;
+            ctx.fillStyle = '#FFA000'; // Orange Glow
+
+            for (let i = 0; i < w; i += 15) {
+                if (Math.random() < 0.3) {
+                    ctx.fillRect(x + i, y + h - 5, 2, 5);
+                }
+            }
+            ctx.shadowBlur = 0; // Reset shadow
+
+             // Red-hot top edge
+            ctx.fillStyle = '#FF5722';
+            ctx.fillRect(x, y, w, 3);
+        }
+
+        function drawSpacePlatform(x, y, w, h) {
+             // Deep Purple/Star Dust
+            ctx.fillStyle = LAND_THEME.platformColor; // Violet
+            ctx.fillRect(x, y, w, h);
+            
+            // Stars/Highlights
+            ctx.fillStyle = 'white';
+            for (let i = 0; i < 5; i++) {
+                ctx.fillRect(x + Math.random() * w, y + Math.random() * h, 2, 2);
+            }
+            // Add a subtle electric outline
+            ctx.strokeStyle = '#00FFFF';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, w, h);
+        }
+        
+        function drawRing(x, y, r, color) {
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.strokeStyle = color; 
+            ctx.lineWidth = 5;
+            ctx.stroke();
+            ctx.closePath();
+        }
+        
+        // --- Background Drawing (Theme Specific) ---
+        function drawBackground() {
+            ctx.fillStyle = LAND_THEME.bg;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw Parallax Layers (Parallax effect uses cameraX)
+            const parallaxColors = [
+                { color: LAND_THEME.color + '30', speed: 0.1, height: 0.9 }, 
+                { color: LAND_THEME.color + '60', speed: 0.3, height: 0.7 },
+                { color: LAND_THEME.color + '90', speed: 0.5, height: 0.5 }
+            ];
+
+            // Space Land specific stars/planets
+            if (LAND_THEME.name === 'Space Land') {
+                ctx.fillStyle = 'white';
+                for(let i = 0; i < 100; i++) {
+                     const starX = (Math.random() * canvas.width + cameraX * 0.05) % canvas.width;
+                     const starY = Math.random() * canvas.height;
+                     ctx.fillRect(starX, starY, 1, 1);
+                }
+            }
+
+
+            parallaxColors.forEach(layer => {
+                const layerY = canvas.height * layer.height;
+                const offset = (cameraX * layer.speed) % (TILE_SIZE * 2); 
+                
+                ctx.fillStyle = layer.color; 
+                
+                // Draw repeating background shapes 
+                for (let x = -TILE_SIZE * 2; x < canvas.width + TILE_SIZE * 2; x += TILE_SIZE * 1.5) {
+                    const currentX = x - offset;
+                    
+                    ctx.beginPath();
+                    ctx.moveTo(currentX, layerY);
+                    ctx.lineTo(currentX + TILE_SIZE * 0.5, layerY - TILE_SIZE * 0.5);
+                    ctx.lineTo(currentX + TILE_SIZE * 1.0, layerY - TILE_SIZE * 0.2);
+                    ctx.lineTo(currentX + TILE_SIZE * 1.5, layerY - TILE_SIZE * 0.7);
+                    ctx.lineTo(currentX + TILE_SIZE * 2.0, layerY - TILE_SIZE * 0.3);
+                    ctx.lineTo(currentX + TILE_SIZE * 2.5, layerY);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Fill the area below the shape
+                    ctx.fillRect(currentX, layerY, TILE_SIZE * 2.5, canvas.height - layerY);
+                }
+            });
+        }
+        
+        // --- Level Setup and Difficulty Scaling ---
+
+        function setupLevel() {
+            // Apply level and round settings
+            LAND_THEME = LEVEL_CONFIGS[currentLevel];
+            GRAVITY = LAND_THEME.gravity;
+            JUMP_POWER = LAND_THEME.jump;
+            MOVE_SPEED = LAND_THEME.speed;
+            player.friction = LAND_THEME.friction; 
+            
+            // Increase complexity based on round (more enemies, bigger gaps)
+            const roundFactor = 1 + ((currentRound - 1) / CHUNKS_PER_ROUND) * 0.5; 
+            CHUNK_COMPLEXITY = 0.1 * roundFactor;
+            
+            // Reset game state for the new round/level
+            platforms = []; 
+            collectibles = [];
+            enemies = [];
+            slimMonsters = [];
+            poisonPlants = [];
+            currentChunkIndex = 0;
+            cameraX = 0;
+            
+            // Reset player position and state, including the new jumpsLeft
+            player.x = TILE_SIZE * 2;
+            player.y = TILE_SIZE * 8 - player.radius;
+            player.vx = 0;
+            player.vy = 0;
+            player.jumpsLeft = MAX_JUMPS;
+
+            // Generate initial platforms (at least 3 chunks ahead)
+            for(let i = 0; i < 3; i++) {
+                generateChunk(i, CHUNK_COMPLEXITY, roundFactor);
+            }
+            currentChunkIndex = 2; // Last generated index
+
+            updateHUD();
+            showNotification(`Level ${currentLevel}, Round ${currentRound} Start!`, LAND_THEME.color);
+
+            if (!gameActive) {
+                gameActive = true;
+                gameLoop();
+            }
+        }
+
+        function generateChunk(chunkIndex, complexity, roundFactor) {
+            const startX = chunkIndex * CHUNK_WIDTH_TILES * TILE_SIZE;
+            let lastPlatformY = TILE_SIZE * 8; 
+
+            // Initial ground for the first chunk
+            if (chunkIndex === 0) {
+                 platforms.push({ x: 0, y: lastPlatformY, width: 3 * TILE_SIZE, height: TILE_SIZE, draw: LAND_THEME.platformDraw });
+            }
+
+            let lastPlatformX = chunkIndex === 0 ? 3 * TILE_SIZE : startX;
+
+            for (let x = Math.ceil(lastPlatformX / TILE_SIZE); x < (chunkIndex + 1) * CHUNK_WIDTH_TILES; ) {
+                
+                // 1. Determine Gap Size (2 to 4 tiles + round factor based increase)
+                const gapIncrease = Math.floor(roundFactor * 2);
+                const gapWidth = Math.floor(Math.random() * 3) + 2 + gapIncrease; 
+                x += gapWidth;
+                
+                // 2. Determine Platform Size (2 to 4 tiles)
+                const platformWidthTiles = Math.floor(Math.random() * 3) + 2;
+                const platformWidth = platformWidthTiles * TILE_SIZE;
+
+                // 3. Determine Platform Height (restricted to lower screen area)
+                const heightChange = Math.floor(Math.random() * 3) - 1; 
+                let newPlatformY = lastPlatformY + heightChange * TILE_SIZE;
+                newPlatformY = clamp(newPlatformY, TILE_SIZE * 5, TILE_SIZE * 8); 
+
+                const newPlatform = { 
+                    x: x * TILE_SIZE, 
+                    y: newPlatformY, 
+                    width: platformWidth, 
+                    height: TILE_SIZE, 
+                    draw: LAND_THEME.platformDraw 
+                };
+                platforms.push(newPlatform);
+
+                // 4. Add elements on top
+                for (let i = 0; i < platformWidthTiles; i++) {
+                    const tileX = (x + i) * TILE_SIZE;
+                    const tileY = newPlatformY;
+
+                    // Collectibles
+                    if (Math.random() < 0.33) {
+                        collectibles.push({ x: tileX + TILE_SIZE / 2, y: tileY - TILE_SIZE / 2, radius: 10, collected: false, color: '#FFD700' });
+                    }
+                    
+                    // Enemy placement based on COMPLEXITY (increases with rounds)
+                    if (i === 1 && Math.random() < 0.15 * complexity) { // SpikyBall patrol on platform
+                         const enemySpeed = (Math.random() > 0.5 ? 2 : -2) * roundFactor;
+                         enemies.push(new SpikyBall(tileX + TILE_SIZE / 2, tileY - TILE_SIZE / 2, enemySpeed)); 
+                    }
+                    
+                    if (i === 1 && Math.random() < 0.175 * complexity) { // SlimMonster patrol on platform
+                         slimMonsters.push(new SlimMonster(tileX + TILE_SIZE / 2, tileY));
+                    }
+                    
+                    if (i === 0 && Math.random() < 0.2 * complexity) { // PoisonPlant hazard at the start of a platform
+                         poisonPlants.push(new PoisonPlant(tileX + TILE_SIZE / 2, tileY));
+                    }
+                }
+
+                lastPlatformX = x * TILE_SIZE + platformWidth;
+                lastPlatformY = newPlatformY;
+                x += platformWidthTiles;
+            }
+        }
+        
+        // --- Sound Setup (Tone.js) ---
+        const synth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "sine" },
+            envelope: { attack: 0.005, decay: 0.1, sustain: 0.0, release: 0.1 },
+        }).toDestination();
+
+        const kick = new Tone.MembraneSynth({
+            pitchDecay: 0.05,
+            octaves: 10,
+            envelope: { attack: 0.001, decay: 0.4, sustain: 0.01, release: 1.4 },
+        }).toDestination();
+        
+        function playJumpSound() {
+            synth.triggerAttackRelease("C5", "8n");
+        }
+        
+        function playDoubleJumpSound() {
+             synth.triggerAttackRelease(["D5", "F5"], "16n");
+        }
+
+        function playCollectSound() {
+            synth.triggerAttackRelease(["C6", "E6", "G6"], "16n");
+        }
+
+        function playDamageSound() {
+            kick.triggerAttackRelease("C2", "8n");
+        }
+        
+        // --- Drawing and HUD Functions ---
+
+        function updateHUD() {
+            levelInfoDisplay.textContent = `L${currentLevel} R${currentRound} (${LAND_THEME.name})`;
+            scoreDisplay.textContent = `? ${score}`;
+            healthDisplay.textContent = `?? ${health}`;
+            jumpsDisplay.textContent = `JUMPS ${player.jumpsLeft}`;
+            jumpsDisplay.style.color = player.jumpsLeft === MAX_JUMPS ? '#4FC3F7' : player.jumpsLeft > 0 ? '#FFEB3B' : '#E91E63';
+            canvas.style.borderColor = LAND_THEME.color;
+            canvas.style.boxShadow = `0 0 30px ${LAND_THEME.color}60`;
+        }
+
+        function drawWorld() {
+            // Camera follows the player but lags a bit (smooth follow)
+            const targetCameraX = player.x - canvas.width * 0.4; 
+            cameraX += (targetCameraX - cameraX) * 0.1;
+            cameraX = Math.max(0, cameraX);
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            drawBackground();
+
+            // Draw Platforms
+            platforms.forEach(p => {
+                const drawX = p.x - cameraX;
+                if (drawX + p.width > 0 && drawX < canvas.width) { 
+                    p.draw(drawX, p.y, p.width, p.height); 
+                }
+            });
+            
+            // Draw Collectibles
+            collectibles.filter(c => !c.collected).forEach(c => {
+                const drawX = c.x - cameraX;
+                 if (drawX + c.radius > 0 && drawX - c.radius < canvas.width) {
+                    drawRing(drawX, c.y, c.radius, c.color);
+                 }
+            });
+
+            // Draw Enemies and Obstacles
+            [...enemies, ...slimMonsters, ...poisonPlants].forEach(e => {
+                // Enemy update is done here to ensure enemies visible on screen are calculated
+                const drawX = e.x - cameraX;
+                if (drawX + TILE_SIZE > 0 && drawX - TILE_SIZE < canvas.width) {
+                    e.update && e.update();
+                    e.draw();
+                }
+            });
+
+            // Draw Player
+            player.rotation += player.vx * 0.02;
+
+            ctx.save();
+            ctx.translate(player.x - cameraX, player.y);
+            ctx.rotate(player.rotation);
+            
+            // Invincibility flicker
+            if (isInvincible) {
+                 ctx.globalAlpha = Math.sin(Date.now() / 100) * 0.4 + 0.6;
+            }
+
+            // Draw the player (the bouncing ball)
+            ctx.beginPath();
+            ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+            ctx.fillStyle = player.color;
+            ctx.fill();
+            ctx.strokeStyle = '#AA0000';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.closePath();
+            
+            // Highlight for jumps left
+            if (player.jumpsLeft > 0) {
+                 ctx.strokeStyle = '#4FC3F7';
+                 ctx.lineWidth = 5 - player.jumpsLeft;
+                 ctx.stroke();
+            }
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            ctx.beginPath();
+            ctx.arc(-player.radius / 2, -player.radius / 2, player.radius / 3, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.restore();
+            ctx.globalAlpha = 1.0;
+        }
+
+        // --- Core Game Logic ---
+        let jumpButtonHeld = false;
+
+        function updatePlayer() {
+            // 1. Handle Input (Movement)
+            let targetVX = 0;
+            if (keys['ArrowRight'] || keys['KeyD']) {
+                targetVX = MOVE_SPEED;
+            } else if (keys['ArrowLeft'] || keys['KeyA']) {
+                targetVX = -MOVE_SPEED;
+            }
+            
+            // Apply theme-specific friction/acceleration
+            player.vx += (targetVX - player.vx) * player.friction; 
+            
+            // 2. Apply Physics (Gravity)
+            player.vy += GRAVITY;
+            
+            // 3. Triple Jump Logic
+            if ((keys['ArrowUp'] || keys['KeyW']) && !jumpButtonHeld) {
+                if (player.jumpsLeft > 0) { 
+                    player.vy = JUMP_POWER; 
+                    jumpButtonHeld = true; 
+                    player.jumpsLeft--; // Decrement jump count
+                    
+                    if (player.jumpsLeft === MAX_JUMPS - 1) {
+                         playJumpSound();
+                    } else {
+                         playDoubleJumpSound(); // Different sound for mid-air jumps
+                    }
+                    updateHUD();
+                }
+            }
+            
+            // 4. Update Position & Collision
+            player.x += player.vx;
+            handleHorizontalCollision();
+            
+            player.y += player.vy;
+            const wasGrounded = player.isGrounded;
+            player.isGrounded = handleVerticalCollision(); 
+            
+            // Reset jumps if grounded now, but wasn't before
+            if (!wasGrounded && player.isGrounded) {
+                 player.jumpsLeft = MAX_JUMPS;
+                 updateHUD();
+            }
+
+            checkCollectiblesAndEnemies();
+
+            // 5. Check for Game Over Conditions (falling off the bottom of the map)
+            if (player.y - player.radius > canvas.height + 50) { 
+                 takeDamage(99); 
+            }
+            
+            // 6. Check for next stage event
+            const endOfRoundX = CHUNKS_PER_ROUND * CHUNK_WIDTH_TILES * TILE_SIZE;
+
+            // Generate new chunk just before player reaches the edge of current chunks
+            const chunkBoundary = (currentChunkIndex + 1) * CHUNK_WIDTH_TILES * TILE_SIZE - (VIEWPORT_WIDTH_TILES * TILE_SIZE);
+            if (player.x > chunkBoundary) {
+                currentChunkIndex++;
+                if (currentChunkIndex < CHUNKS_PER_ROUND) {
+                    generateChunk(currentChunkIndex + 2, CHUNK_COMPLEXITY, 1 + ((currentRound - 1) / CHUNKS_PER_ROUND) * 0.5);
+                }
+            }
+
+            // End of Round check (Player must pass the total length)
+            if (player.x > endOfRoundX) {
+                 nextRoundOrLevel();
+            }
+        }
+
+        function handleHorizontalCollision() {
+            platforms.forEach(p => {
+                if (
+                    player.x + player.radius > p.x &&
+                    player.x - player.radius < p.x + p.width &&
+                    player.y + player.radius > p.y &&
+                    player.y - player.radius < p.y + p.height
+                ) {
+                    // Collision detected, move player out
+                    if (player.vx > 0) { 
+                        player.x = p.x - player.radius;
+                    } else if (player.vx < 0) { 
+                        player.x = p.x + p.width + player.radius;
+                    }
+                    player.vx = -player.vx * 0.1; // Slight horizontal rebound
+                }
+            });
+        }
+        
+        function handleVerticalCollision() {
+            let isGrounded = false;
+            
+            platforms.forEach(p => {
+                if (
+                    player.x + player.radius > p.x &&
+                    player.x - player.radius < p.x + p.width &&
+                    player.y + player.radius > p.y &&
+                    player.y - player.radius < p.y + p.height
+                ) {
+                    if (player.vy > 0) { // Falling onto a platform
+                        player.y = p.y - player.radius;
+                        player.vy = -player.vy * PLAYER_BOUNCE_FACTOR; // Bounce
+                        isGrounded = true;
+                    } else if (player.vy < 0) { // Hitting head on a platform
+                        player.y = p.y + p.height + player.radius;
+                        player.vy = 0;
+                    }
+                }
+            });
+
+            return isGrounded;
+        }
+
+        function checkCollectiblesAndEnemies() {
+            // Collectibles
+            collectibles = collectibles.filter(c => {
+                const distSq = (player.x - c.x) ** 2 + (player.y - c.y) ** 2;
+                if (distSq < (player.radius + c.radius) ** 2) {
+                    score += 10; 
+                    updateHUD();
+                    showNotification('+10 ?', '#FFD700');
+                    playCollectSound();
+                    return false; 
+                }
+                return true;
+            });
+            
+            // Enemy and Hazard Collision
+            const allHazards = [...enemies, ...slimMonsters, ...poisonPlants];
+
+            allHazards.forEach(e => {
+                let collision = false;
+                let damage = 1;
+                
+                if (e instanceof PoisonPlant) {
+                    collision = e.checkCollision(player);
+                } else { // Moving enemies (SpikyBall and SlimMonster)
+                    const effectiveRadius = (e.radius || e.width / 2) + player.radius;
+                    const distSq = (player.x - e.x) ** 2 + (player.y - e.y) ** 2;
+                    if (distSq < effectiveRadius ** 2) collision = true;
+                }
+                
+                if (collision && !isInvincible) {
+                    takeDamage(damage);
+                    // Knockback effect
+                    player.vy = JUMP_POWER * 0.6;
+                    player.vx = (player.x < e.x) ? -15 : 15;
+                    isInvincible = true;
+                    setTimeout(() => isInvincible = false, 1500); 
+                }
+            });
+
+            // Garbage collection: Remove elements far behind the camera
+            platforms = platforms.filter(p => p.x + p.width > cameraX - TILE_SIZE);
+            collectibles = collectibles.filter(c => c.x > cameraX - TILE_SIZE);
+            enemies = enemies.filter(e => e.x > cameraX - TILE_SIZE);
+            slimMonsters = slimMonsters.filter(m => m.x > cameraX - TILE_SIZE);
+            poisonPlants = poisonPlants.filter(p => p.x > cameraX - TILE_SIZE);
+        }
+
+        function takeDamage(amount) {
+            if (!gameActive || isInvincible) return;
+
+            health -= amount;
+            
+            updateHUD();
+            showNotification(`-${amount} ??!`, '#F44336');
+            playDamageSound();
+
+            if (health <= 0) {
+                gameOver();
+            }
+        }
+        
+        function nextRoundOrLevel() {
+            if (currentRound < 10) {
+                currentRound++;
+                showModal('Round Complete!', `Great job! You finished Round ${currentRound - 1}. The challenge increases now.`, 'Start Next Round');
+            } else if (currentLevel < 4) {
+                currentLevel++;
+                currentRound = 1;
+                const nextTheme = LEVEL_CONFIGS[currentLevel].name;
+                showModal('Level Complete!', `Incredible! You escaped ${LEVEL_CONFIGS[currentLevel - 1].name} and reached ${nextTheme}!`, 'Start Next Level');
+            } else {
+                showModal('Victory!', `You completed all levels! Final Score: ${score}`, 'Restart Game');
+                currentLevel = 1; 
+                currentRound = 1; 
+            }
+            gameActive = false;
+        }
+
+        function gameOver() {
+            showModal('Game Over!', `Your Score: ${score}. You reached L${currentLevel} R${currentRound}.`, 'Try Again');
+            gameActive = false;
+        }
+
+        // --- Modal and Menu Handlers ---
+        
+        function startGame() {
+            mainMenu.classList.add('hidden');
+            gameModal.classList.add('hidden');
+            health = INITIAL_HEALTH;
+            score = 0;
+            currentLevel = 1;
+            currentRound = 1;
+            setupLevel(); 
+        }
+
+        function showSettings(type) {
+             const title = 'Controls';
+             let message = "Desktop/Laptop: Use Arrow Keys (?, ?, ?) or WASD (A, D, W).\n\nMobile: Use the on-screen buttons at the bottom.";
+             let buttonText = 'Back to Menu';
+
+             // Temporarily show modal over main menu for settings view
+             mainMenu.classList.add('hidden');
+             showModal(title, message, buttonText, () => {
+                 gameModal.classList.add('hidden');
+                 mainMenu.classList.remove('hidden'); // Go back to main menu
+             });
+        }
+        
+        // --- Installation Functionality ---
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+        });
+
+        function installApp() {
+            // First, hide the menu
+            mainMenu.classList.add('hidden');
+
+            if (deferredPrompt) {
+                 // Show the browser's install prompt for PWA (Add to Home Screen)
+                deferredPrompt.prompt();
+                deferredPrompt.userChoice.then((choiceResult) => {
+                    if (choiceResult.outcome === 'accepted') {
+                        showModal('Installation Success', 'The app has been added to your device!', 'Back to Menu', () => {
+                            gameModal.classList.add('hidden');
+                            mainMenu.classList.remove('hidden');
+                        });
+                    } else {
+                        showModal('Installation Denied', 'You chose not to install the app. You can try the manual download option below.', 'Back to Menu', () => {
+                            gameModal.classList.add('hidden');
+                            mainMenu.classList.remove('hidden');
+                        });
+                    }
+                    deferredPrompt = null;
+                });
+            } else {
+                 // Fallback for browsers that don't support the prompt, or if already installed
+                showModal(
+                    'Installation Options', 
+                    '**Web App Install:** If your browser supports it, look for "Add to Home Screen" or "Install App" in your browser menu to install this game as a standalone application (like an APK).\n\n**Source Code Download:** You can save this file (HTML code) to your computer and run it offline.', 
+                    'Back to Menu', 
+                    () => {
+                        gameModal.classList.add('hidden');
+                        mainMenu.classList.remove('hidden');
+                    }
+                );
+            }
+        }
+
+        function handleModalAction() {
+            gameModal.classList.add('hidden');
+            if (health <= 0) { 
+                startGame();
+            } else { // Next Round/Level
+                setupLevel();
+            }
+        }
+        
+        function showModal(title, message, buttonText, customAction) {
+            modalTitle.innerHTML = title; // Use innerHTML for potential **bold** text
+            modalMessage.innerHTML = message;
+            modalButton.textContent = buttonText;
+            gameModal.classList.remove('hidden');
+            modalButton.onclick = customAction || handleModalAction;
+        }
+        
+        // --- Main Game Loop ---
+        function gameLoop() {
+            if (gameActive) {
+                updatePlayer();
+                drawWorld();
+                requestAnimationFrame(gameLoop);
+            }
+        }
+        
+        // --- Input and Utility Functions ---
+        
+        window.addEventListener('keydown', (e) => {
+            // Use e.code for better consistency
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                keys['ArrowRight'] = true;
+            } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                keys['ArrowLeft'] = true;
+            } else if (e.code === 'ArrowUp' || e.code === 'Space' || e.code === 'KeyW') {
+                keys['ArrowUp'] = true;
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                keys['ArrowRight'] = false;
+            } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                keys['ArrowLeft'] = false;
+            } else if (e.code === 'ArrowUp' || e.code === 'Space' || e.code === 'KeyW') {
+                keys['ArrowUp'] = false;
+                jumpButtonHeld = false;
+            }
+        });
+
+        // Mobile Touch Controls Listener
+        const setupButton = (id, keyName) => {
+            const btn = document.getElementById(id);
+            if (btn) {
+                // Press function: prevents default scrolling/touch actions
+                const press = (e) => { 
+                    e.preventDefault(); 
+                    keys[keyName] = true;
+                    if (keyName === 'ArrowUp') jumpButtonHeld = false;
+                };
+                // Release function: resets keys and jump hold state
+                const release = (e) => { 
+                    e.preventDefault(); 
+                    keys[keyName] = false; 
+                    if (keyName === 'ArrowUp') jumpButtonHeld = false;
+                };
+
+                // Desktop events
+                btn.addEventListener('mousedown', press);
+                btn.addEventListener('mouseup', release);
+                // Mobile events (passive: false is crucial for e.preventDefault on touchstart)
+                btn.addEventListener('touchstart', press, { passive: false });
+                btn.addEventListener('touchend', release);
+                btn.addEventListener('touchcancel', release);
+            }
+        };
+
+        setupButton('btnLeft', 'ArrowLeft');
+        setupButton('btnRight', 'ArrowRight');
+        setupButton('btnUp', 'ArrowUp');
+
+
+        // --- Notification Handler ---
+        function showNotification(message, color) {
+            let container = document.getElementById('notification-container');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'notification-container';
+                // Positioned above the canvas
+                container.className = 'fixed top-16 left-1/2 transform -translate-x-1/2 z-50 pointer-events-none';
+                document.body.appendChild(container);
+            }
+            
+            const notif = document.createElement('div');
+            notif.className = `text-white px-4 py-2 rounded-lg shadow-xl mb-2 transition-opacity duration-500 bg-opacity-95 font-semibold text-sm md:text-base`;
+            notif.style.backgroundColor = color;
+            notif.textContent = message;
+            
+            container.appendChild(notif);
+
+            // Fade out and remove after 2.5 seconds
+            setTimeout(() => {
+                notif.classList.add('opacity-0');
+                notif.addEventListener('transitionend', () => notif.remove());
+            }, 2500);
+        }
+
+        // Initial setup
+        window.onload = function () {
+            // Set initial theme for first run
+            LAND_THEME = LEVEL_CONFIGS[1];
+            updateHUD();
+        };
+
+    </script>
+</body>
+</html>
